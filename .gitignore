@@ -1,0 +1,8 @@
+node_modules/
+.DS_Store
+tests/diagnostics/
+tests/raw_assets/
+tests/screenshots/
+tests/samples/fake_camera.y4m
+tests/mediapipe_vision.d.ts
+*.log

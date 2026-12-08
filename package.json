@@ -1,0 +1,13 @@
+{
+  "name": "henshin-mirror",
+  "version": "1.0.0",
+  "private": true,
+  "description": "家族3人向けのブラウザ完結リアル変身ミラーWebアプリ",
+  "type": "module",
+  "scripts": {
+    "start": "node scripts/serve.mjs",
+    "build:hair": "python3 scripts/build-hair-assets.py",
+    "build:samples": "python3 scripts/make-test-samples.py",
+    "test:e2e": "python3 tests/verify_e2e.py"
+  }
+}

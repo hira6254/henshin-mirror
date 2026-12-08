@@ -1,0 +1,229 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta
+    http-equiv="Content-Security-Policy"
+    content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; img-src 'self' blob: data:; media-src 'self' blob:; connect-src 'self' blob: data:; worker-src 'self' blob:;"
+  />
+  <title>へんしんミラー｜かぞくでたのしむ まほうのかがみ</title>
+  <link rel="stylesheet" href="./styles.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <!-- Top Compact Header -->
+    <header class="top-bar">
+      <h1 class="brand-title">
+        <span class="brand-sparkle" aria-hidden="true">✨</span>
+        <span>へんしんミラー</span>
+      </h1>
+      <div class="top-actions">
+        <button
+          type="button"
+          id="btn-reset"
+          class="top-btn top-btn-ghost"
+          aria-label="もとにもどす"
+          disabled
+        >
+          もとにもどす
+        </button>
+        <button
+          type="button"
+          id="btn-save"
+          class="top-btn top-btn-save"
+          aria-label="ほぞん"
+          disabled
+        >
+          <span aria-hidden="true">📷</span> ほぞん
+        </button>
+      </div>
+    </header>
+
+    <!-- Main Mirror Preview Stage -->
+    <main class="main-stage">
+      <section class="mirror-frame" aria-label="かがみプレビュー">
+        <video id="camera-video" playsinline muted class="sr-only-video" aria-hidden="true"></video>
+        <canvas id="mirror-canvas" class="mirror-canvas"></canvas>
+
+        <!-- Compact non-blocking status pill (loading / face not found / info) -->
+        <div id="status-pill" class="status-pill hidden" role="status" aria-live="polite"></div>
+
+        <!-- Overlay for stopped camera / initial welcome / errors -->
+        <div id="mirror-overlay" class="mirror-overlay">
+          <div id="overlay-card" class="overlay-card">
+            <div class="overlay-icon" id="overlay-icon" aria-hidden="true">🪞</div>
+            <p class="overlay-title" id="overlay-title">
+              カメラや しゃしんで<br />かみがた・目の色を かえてみよう！
+            </p>
+            <p class="overlay-desc" id="overlay-desc">
+              しゃしんや かおの データは スマホの なかだけで うごくよ（そとに おくりません）。
+            </p>
+            <div class="overlay-actions" id="overlay-actions">
+              <button type="button" id="overlay-btn-camera" class="action-btn action-btn-primary">
+                🎥 カメラであそぶ
+              </button>
+              <button type="button" id="overlay-btn-photo" class="action-btn action-btn-secondary">
+                🖼️ しゃしんをえらぶ
+              </button>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Source Controls Bar -->
+      <div class="source-bar">
+        <button
+          type="button"
+          id="btn-camera-toggle"
+          class="source-btn source-btn-camera"
+          aria-label="カメラであそぶ"
+        >
+          🎥 カメラであそぶ
+        </button>
+        <button
+          type="button"
+          id="btn-photo-pick"
+          class="source-btn source-btn-photo"
+          aria-label="しゃしんをえらぶ"
+        >
+          🖼️ しゃしんをえらぶ
+        </button>
+        <input
+          type="file"
+          id="photo-input"
+          accept="image/jpeg,image/png,image/webp,.jpg,.jpeg,.png,.webp"
+          class="sr-only-input"
+          aria-label="しゃしんファイル"
+        />
+      </div>
+
+      <!-- Parent Setting for Mirrored Saved Photos (visible when photo is active) -->
+      <div id="mirror-photo-bar" class="mirror-photo-bar hidden">
+        <label class="mirror-toggle-label" for="chk-mirror-photo">
+          <input type="checkbox" id="chk-mirror-photo" class="mirror-checkbox" />
+          <span class="mirror-toggle-text">
+            <strong>鏡写しの写真</strong>
+            <small>（大人むけ：写真の向きはそのままで左右だけ入れかえ）</small>
+          </span>
+        </label>
+      </div>
+
+      <!-- Bottom Control Tray -->
+      <section class="controls-tray" aria-label="へんしんメニュー">
+        <!-- 2 Presets -->
+        <div class="preset-row" role="group" aria-label="おすすめセット">
+          <button
+            type="button"
+            class="preset-chip"
+            data-preset="odd-red-green"
+            aria-label="右が赤／左が緑"
+          >
+            <span class="preset-dots" aria-hidden="true">
+              <i class="dot dot-red"></i><i class="dot dot-green"></i>
+            </span>
+            <span class="preset-text"><ruby>右<rt>みぎ</rt></ruby>が<ruby>赤<rt>あか</rt></ruby>／<ruby>左<rt>ひだり</rt></ruby>が<ruby>緑<rt>みどり</rt></ruby></span>
+          </button>
+          <button
+            type="button"
+            class="preset-chip"
+            data-preset="long-blue"
+            aria-label="ロング＋青い瞳"
+          >
+            <span class="preset-dots" aria-hidden="true">
+              <i class="dot dot-blue"></i>
+            </span>
+            <span class="preset-text">ロング＋<ruby>青<rt>あお</rt></ruby>い<ruby>瞳<rt>ひとみ</rt></ruby></span>
+          </button>
+        </div>
+
+        <!-- Category Tabs -->
+        <div class="tab-bar" role="tablist" aria-label="かえたいところ">
+          <button
+            type="button"
+            role="tab"
+            id="tab-hair-style"
+            class="tab-btn is-active"
+            aria-selected="true"
+            aria-controls="panel-hair-style"
+            data-tab="hair-style"
+          >
+            <span>かみがた</span>
+            <span class="tab-badge" id="badge-hair-style">そのまま</span>
+          </button>
+          <button
+            type="button"
+            role="tab"
+            id="tab-hair-color"
+            class="tab-btn"
+            aria-selected="false"
+            aria-controls="panel-hair-color"
+            data-tab="hair-color"
+          >
+            <span>かみの<ruby>色<rt>いろ</rt></ruby></span>
+            <span class="tab-badge" id="badge-hair-color">元の色</span>
+          </button>
+          <button
+            type="button"
+            role="tab"
+            id="tab-eye-color"
+            class="tab-btn"
+            aria-selected="false"
+            aria-controls="panel-eye-color"
+            data-tab="eye-color"
+          >
+            <span><ruby>目<rt>め</rt></ruby>の<ruby>色<rt>いろ</rt></ruby></span>
+            <span class="tab-badge" id="badge-eye-color">元の色</span>
+          </button>
+        </div>
+
+        <!-- Panel 1: Hairstyle -->
+        <div id="panel-hair-style" class="tab-panel" role="tabpanel" aria-labelledby="tab-hair-style">
+          <div id="grid-hair-style" class="choice-grid choice-grid-4"></div>
+        </div>
+
+        <!-- Panel 2: Hair Color -->
+        <div id="panel-hair-color" class="tab-panel hidden" role="tabpanel" aria-labelledby="tab-hair-color">
+          <div id="grid-hair-color" class="choice-grid choice-grid-3"></div>
+        </div>
+
+        <!-- Panel 3: Iris Color -->
+        <div id="panel-eye-color" class="tab-panel hidden" role="tabpanel" aria-labelledby="tab-eye-color">
+          <div class="eye-target-row" role="group" aria-label="どの目の色をかえるか">
+            <button type="button" class="target-btn is-active" data-eye-target="both" aria-label="りょう目">
+              <span>りょう<ruby>目<rt>め</rt></ruby></span>
+            </button>
+            <button type="button" class="target-btn" data-eye-target="right" aria-label="自分の右目">
+              <span class="target-dot" id="dot-right-eye"></span>
+              <span><ruby>自分<rt>じぶん</rt></ruby>の<ruby>右目<rt>みぎめ</rt></ruby></span>
+            </button>
+            <button type="button" class="target-btn" data-eye-target="left" aria-label="自分の左目">
+              <span class="target-dot" id="dot-left-eye"></span>
+              <span><ruby>自分<rt>じぶん</rt></ruby>の<ruby>左目<rt>ひだりめ</rt></ruby></span>
+            </button>
+          </div>
+          <div id="grid-eye-color" class="choice-grid choice-grid-3"></div>
+          <div class="strength-row">
+            <label for="eye-strength" class="strength-label">
+              <span>いろの こさ</span>
+              <strong id="eye-strength-val">78%</strong>
+            </label>
+            <input
+              type="range"
+              id="eye-strength"
+              min="25"
+              max="100"
+              step="1"
+              value="78"
+              class="strength-slider"
+              aria-label="目の色のこさ"
+            />
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <script type="module" src="./js/app.js"></script>
+</body>
+</html>
