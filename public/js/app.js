@@ -11,12 +11,12 @@ import {
   HAIRSTYLE_MAP,
   IRIS_COLORS,
   IRIS_PALETTE_MAP,
-} from './config.js';
-import { CameraController, isEmbeddedContext, isSecureCameraContext } from './camera.js';
-import { HairEngine } from './hair-engine.js';
-import { PhotoController } from './photo.js';
-import { CompositeRenderer } from './renderer.js';
-import { VisionEngine } from './vision.js';
+} from './config.js?v=2';
+import { CameraController, isEmbeddedContext, isSecureCameraContext } from './camera.js?v=2';
+import { HairEngine } from './hair-engine.js?v=2';
+import { PhotoController } from './photo.js?v=2';
+import { CompositeRenderer } from './renderer.js?v=2';
+import { VisionEngine } from './vision.js?v=2';
 
 const DOM = {
   video: document.getElementById('camera-video'),
@@ -53,6 +53,7 @@ const state = {
   hairStyle: 'none',
   hairColor: 'original',
   eyeTarget: 'both', // 'both' | 'right' | 'left'
+  eyeFinish: 'natural', // 'natural' | 'vivid'
   eyes: {
     right: { color: 'original', strength: DEFAULT_EYE_STRENGTH },
     left: { color: 'original', strength: DEFAULT_EYE_STRENGTH },
@@ -162,8 +163,17 @@ function showErrorOverlay(code, rawErr) {
 }
 
 function buildOptionButtons() {
-  // Hairstyles
-  const styleIcons = { none: '🙂', ear: '👧', shoulder: '👱‍♀️', long: '👸' };
+  // Hairstyles (8 styles: base + 4 men's + 3 long)
+  const styleIcons = {
+    none: '🙂',
+    mash: '👦',
+    center: '✨',
+    spiky: '⚡',
+    wolf: '🐺',
+    ear: '👧',
+    shoulder: '👱‍♀️',
+    long: '👸',
+  };
   DOM.gridHairStyle.innerHTML = '';
   for (const style of HAIRSTYLES) {
     const btn = document.createElement('button');
@@ -173,8 +183,7 @@ function buildOptionButtons() {
     btn.setAttribute('aria-label', style.label);
     btn.innerHTML = `
       <span aria-hidden="true">${styleIcons[style.id] || '✨'}</span>
-      <span>${style.rubyHtml}</span>
-      <span class="choice-check" aria-hidden="true">✓</span>
+      <span class="choice-label-row">${style.rubyHtml}<span class="choice-check" aria-hidden="true">✓</span></span>
     `;
     btn.addEventListener('click', () => {
       state.hairStyle = style.id;
@@ -185,7 +194,7 @@ function buildOptionButtons() {
     DOM.gridHairStyle.appendChild(btn);
   }
 
-  // Hair colors
+  // Hair colors (8 salon colors)
   DOM.gridHairColor.innerHTML = '';
   for (const color of HAIR_COLORS) {
     const btn = document.createElement('button');
@@ -195,8 +204,7 @@ function buildOptionButtons() {
     btn.setAttribute('aria-label', color.label);
     btn.innerHTML = `
       <span class="choice-swatch" aria-hidden="true"></span>
-      <span>${color.rubyHtml}</span>
-      <span class="choice-check" aria-hidden="true">✓</span>
+      <span class="choice-label-row">${color.rubyHtml}<span class="choice-check" aria-hidden="true">✓</span></span>
     `;
     btn.querySelector('.choice-swatch').style.background = color.swatch;
     btn.addEventListener('click', () => {
@@ -208,7 +216,7 @@ function buildOptionButtons() {
     DOM.gridHairColor.appendChild(btn);
   }
 
-  // Iris colors
+  // Iris colors (12 contact lens colors)
   DOM.gridEyeColor.innerHTML = '';
   for (const color of IRIS_COLORS) {
     const btn = document.createElement('button');
@@ -218,8 +226,7 @@ function buildOptionButtons() {
     btn.setAttribute('aria-label', color.label);
     btn.innerHTML = `
       <span class="choice-swatch choice-swatch-iris" aria-hidden="true"></span>
-      <span>${color.rubyHtml}</span>
-      <span class="choice-check" aria-hidden="true">✓</span>
+      <span class="choice-label-row">${color.rubyHtml}<span class="choice-check" aria-hidden="true">✓</span></span>
     `;
     btn.querySelector('.choice-swatch').style.background = color.swatch;
     btn.addEventListener('click', () => {
@@ -284,6 +291,13 @@ function syncUi() {
   // Eye target buttons
   document.querySelectorAll('.target-btn').forEach((btn) => {
     const active = btn.dataset.eyeTarget === state.eyeTarget;
+    btn.classList.toggle('is-active', active);
+    btn.setAttribute('aria-pressed', String(active));
+  });
+
+  // Lens finish buttons (natural vs vivid)
+  document.querySelectorAll('.finish-btn').forEach((btn) => {
+    const active = btn.dataset.eyeFinish === state.eyeFinish;
     btn.classList.toggle('is-active', active);
     btn.setAttribute('aria-pressed', String(active));
   });
@@ -633,6 +647,7 @@ async function handleSavePng() {
 function handleResetEffects() {
   state.hairStyle = 'none';
   state.hairColor = 'original';
+  state.eyeFinish = 'natural';
   state.eyes = {
     right: { color: 'original', strength: DEFAULT_EYE_STRENGTH },
     left: { color: 'original', strength: DEFAULT_EYE_STRENGTH },
@@ -701,6 +716,15 @@ function wireEvents() {
     });
   });
 
+  // Lens finish selector ('natural' vs 'vivid')
+  document.querySelectorAll('.finish-btn').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      state.eyeFinish = btn.dataset.eyeFinish || 'natural';
+      syncUi();
+      renderCurrentPhotoIfActive();
+    });
+  });
+
   // Eye strength slider
   DOM.eyeStrength.addEventListener('input', (e) => {
     const val = Math.max(0.25, Math.min(1.0, Number(e.target.value) / 100));
@@ -760,6 +784,7 @@ window.__HENSHIN_DEBUG__ = {
     hairStyle: state.hairStyle,
     hairColor: state.hairColor,
     eyeTarget: state.eyeTarget,
+    eyeFinish: state.eyeFinish,
     eyes: JSON.parse(JSON.stringify(state.eyes)),
     isMirroredPhoto: state.isMirroredPhoto,
     lastErrorCode: state.lastErrorCode,

@@ -1,19 +1,23 @@
 /**
- * Photorealistic hair recoloring and hair extension engine.
- * - Smooths MediaPipe Hair ImageSegmenter mask to eliminate jagged 256x256 edges.
- * - Uses FaceLandmarker face/brow/eye anti-bleed protection.
- * - Preserves natural glossy hair highlights ('angel ring') and strand micro-contrast.
- * - Renders back hair cleanly behind face/neck cutout and front temple wisps without covering facial features.
+ * Photorealistic hair recoloring & hair extension engine (v2).
+ * - Estimates real-time indoor/outdoor lighting (exposure + color temperature) from skin/face pixels
+ *   and adapts both dyed original hair and added hair assets seamlessly.
+ * - Casts soft contact shadows (multiply) onto forehead/temples/shoulders ONLY (masked against background wall).
+ * - Adds subtle root depth gradient, live EMA pose smoothing, and resolution-matched softness.
  */
-import { HAIR_CANONICAL, HAIR_CURVE_MAP, HAIRSTYLE_MAP } from './config.js';
+import { HAIR_CANONICAL, HAIR_CURVE_MAP, HAIRSTYLE_MAP } from './config.js?v=2';
 
 function smoothstep(edge0, edge1, x) {
   const t = Math.max(0, Math.min(1, (x - edge0) / (edge1 - edge0)));
   return t * t * (3 - 2 * t);
 }
 
+function clamp(v, lo, hi) {
+  return Math.max(lo, Math.min(hi, v));
+}
+
 function sampleCurve(curve, t) {
-  const u = Math.max(0, Math.min(1, t));
+  const u = clamp(t, 0, 1);
   if (u < 0.5) {
     const k = u * 2.0;
     return [
@@ -35,6 +39,12 @@ const DEFAULT_NATURAL_HAIR_CURVE = {
   mid: [42, 36, 33],
   highlight: [112, 98, 90],
   strength: 0.95,
+  rootDarkness: 0.14,
+};
+
+const NEUTRAL_LIGHTING = {
+  exposure: 1.0,
+  tint: [1.0, 1.0, 1.0],
 };
 
 export class HairEngine {
@@ -43,9 +53,18 @@ export class HairEngine {
     this.dyedCache = new Map();
     this._protectCanvas = document.createElement('canvas');
     this._backLayerCanvas = document.createElement('canvas');
+    this._shadowCanvas = document.createElement('canvas');
+    this._personMaskCanvas = document.createElement('canvas');
     this._smoothedMaskCache = null;
     this._smoothedMaskRef = null;
+    this._livePose = null;
+    this._liveLighting = null;
     this._preloadPromise = null;
+  }
+
+  resetLiveSmoothing() {
+    this._livePose = null;
+    this._liveLighting = null;
   }
 
   async preload() {
@@ -124,8 +143,78 @@ export class HairEngine {
   }
 
   /**
-   * 3x3 separable box smooth on raw 256x256 hair segmentation mask for feather-soft hairlines.
+   * Estimate ambient room exposure and color temperature from forehead/cheek skin pixels.
    */
+  estimateSceneLighting(srcImageData, width, height, face, isLive = false) {
+    if (!srcImageData || !face) return NEUTRAL_LIGHTING;
+    const data = srcImageData.data;
+
+    // Sample box on cheeks & nose bridge (below brows, above mouth)
+    const cx = face.eyeMid.x;
+    const cy = face.eyeMid.y + face.faceH * 0.18;
+    const rx = face.faceW * 0.24;
+    const ry = face.faceH * 0.15;
+
+    const x0 = Math.max(0, Math.floor(cx - rx));
+    const x1 = Math.min(width - 1, Math.ceil(cx + rx));
+    const y0 = Math.max(0, Math.floor(cy - ry));
+    const y1 = Math.min(height - 1, Math.ceil(cy + ry));
+
+    let sr = 0, sg = 0, sb = 0, cnt = 0;
+    const step = Math.max(2, Math.floor(rx / 12));
+    for (let y = y0; y <= y1; y += step) {
+      for (let x = x0; x <= x1; x += step) {
+        const off = (y * width + x) * 4;
+        const r = data[off];
+        const g = data[off + 1];
+        const b = data[off + 2];
+        const lum = 0.299 * r + 0.587 * g + 0.114 * b;
+        if (lum > 45 && lum < 235) {
+          sr += r;
+          sg += g;
+          sb += b;
+          cnt++;
+        }
+      }
+    }
+
+    if (cnt < 8) return NEUTRAL_LIGHTING;
+
+    const mr = sr / cnt;
+    const mg = sg / cnt;
+    const mb = sb / cnt;
+    const skinLum = 0.299 * mr + 0.587 * mg + 0.114 * mb;
+
+    const exposure = clamp(skinLum / 158, 0.58, 1.16);
+    // Neutral sunlit skin RGB balance ~ [1.10, 0.96, 0.86] relative to luminance
+    const rNorm = mr / Math.max(1, skinLum);
+    const gNorm = mg / Math.max(1, skinLum);
+    const bNorm = mb / Math.max(1, skinLum);
+    const rawTint = [
+      clamp(1.0 + (rNorm / 1.10 - 1.0) * 0.45, 0.86, 1.14),
+      clamp(1.0 + (gNorm / 0.96 - 1.0) * 0.45, 0.88, 1.12),
+      clamp(1.0 + (bNorm / 0.86 - 1.0) * 0.45, 0.84, 1.16),
+    ];
+
+    if (!isLive || !this._liveLighting) {
+      const res = { exposure, tint: rawTint };
+      if (isLive) this._liveLighting = res;
+      return res;
+    }
+
+    const alpha = 0.25;
+    const smoothed = {
+      exposure: this._liveLighting.exposure * (1 - alpha) + exposure * alpha,
+      tint: [
+        this._liveLighting.tint[0] * (1 - alpha) + rawTint[0] * alpha,
+        this._liveLighting.tint[1] * (1 - alpha) + rawTint[1] * alpha,
+        this._liveLighting.tint[2] * (1 - alpha) + rawTint[2] * alpha,
+      ],
+    };
+    this._liveLighting = smoothed;
+    return smoothed;
+  }
+
   _getSmoothedMask(hairMask) {
     if (!hairMask) return null;
     if (this._smoothedMaskRef === hairMask.data && this._smoothedMaskCache) {
@@ -232,9 +321,6 @@ export class HairEngine {
     return top + (bot - top) * ty;
   }
 
-  /**
-   * Sample real natural hair curve while retaining realistic specular hair luster.
-   */
   sampleNaturalHairCurve(srcImageData, width, height, hairMask, face) {
     if (!hairMask || !srcImageData) return DEFAULT_NATURAL_HAIR_CURVE;
     const smoothMask = this._getSmoothedMask(hairMask);
@@ -256,7 +342,6 @@ export class HairEngine {
         const g = px[off + 1];
         const b = px[off + 2];
         const lum = 0.299 * r + 0.587 * g + 0.114 * b;
-        // Skip pale background or bright clothing bleed
         if (lum > 185) continue;
         samples.push({ lum, r, g, b });
       }
@@ -284,19 +369,37 @@ export class HairEngine {
     const mid = avgSlice(0.42, 0.60);
     const rawHigh = avgSlice(0.80, 0.94);
 
-    // Ensure glossy studio hair highlights aren't crushed on dark Japanese black/brown hair
     const highlight = [
-      Math.min(185, Math.max(rawHigh[0], Math.round(mid[0] * 1.6 + 44))),
-      Math.min(180, Math.max(rawHigh[1], Math.round(mid[1] * 1.6 + 40))),
-      Math.min(176, Math.max(rawHigh[2], Math.round(mid[2] * 1.6 + 38))),
+      Math.min(185, Math.max(rawHigh[0], Math.round(mid[0] * 1.55 + 38))),
+      Math.min(180, Math.max(rawHigh[1], Math.round(mid[1] * 1.55 + 36))),
+      Math.min(176, Math.max(rawHigh[2], Math.round(mid[2] * 1.55 + 34))),
     ];
-    return { shadow, mid, highlight, strength: 0.96 };
+    return { shadow, mid, highlight, strength: 0.96, rootDarkness: 0.12 };
   }
 
-  recolorOriginalHair(ctx, width, height, hairMask, face, colorId) {
-    const curve = HAIR_CURVE_MAP[colorId];
-    if (!curve || !hairMask || !face) return;
+  _adaptCurveToLighting(curve, lighting) {
+    if (!curve) return null;
+    const exp = lighting?.exposure ?? 1.0;
+    const tint = lighting?.tint ?? [1, 1, 1];
+    const scaleTriplet = (rgb) => [
+      clamp(Math.round(rgb[0] * exp * tint[0]), 6, 244),
+      clamp(Math.round(rgb[1] * exp * tint[1]), 6, 244),
+      clamp(Math.round(rgb[2] * exp * tint[2]), 6, 244),
+    ];
+    return {
+      shadow: scaleTriplet(curve.shadow),
+      mid: scaleTriplet(curve.mid),
+      highlight: scaleTriplet(curve.highlight),
+      strength: curve.strength,
+      rootDarkness: curve.rootDarkness ?? 0.16,
+    };
+  }
 
+  recolorOriginalHair(ctx, width, height, hairMask, face, colorId, lighting = NEUTRAL_LIGHTING) {
+    const rawCurve = HAIR_CURVE_MAP[colorId];
+    if (!rawCurve || !hairMask || !face) return;
+
+    const curve = this._adaptCurveToLighting(rawCurve, lighting);
     const smoothMask = this._getSmoothedMask(hairMask);
     const imgData = ctx.getImageData(0, 0, width, height);
     const data = imgData.data;
@@ -396,22 +499,32 @@ export class HairEngine {
     const src = srcData.data;
     const dst = outImg.data;
     const span = Math.max(40, asset.p90 - asset.p10);
+    const rootDark = curve.rootDarkness ?? 0.16;
 
-    for (let i = 0; i < src.length; i += 4) {
-      const a = src[i + 3];
-      if (a === 0) continue;
-      const lum = src[i];
-      const t = Math.max(0, Math.min(1, (lum - asset.p10) / span));
-      const [tr, tg, tb] = sampleCurve(curve, t);
-      dst[i] = Math.round(tr);
-      dst[i + 1] = Math.round(tg);
-      dst[i + 2] = Math.round(tb);
-      dst[i + 3] = a;
+    // Natural root shadow near crown parting (y around 110..240)
+    const rootTopY = 105;
+    const rootBotY = 235;
+
+    for (let y = 0; y < h; y++) {
+      const rootFactor = 1.0 - rootDark * (1.0 - smoothstep(rootTopY, rootBotY, y));
+      const rowOff = y * w * 4;
+      for (let x = 0; x < w; x++) {
+        const i = rowOff + x * 4;
+        const a = src[i + 3];
+        if (a === 0) continue;
+        const lum = src[i];
+        const t = clamp((lum - asset.p10) / span, 0, 1);
+        const [tr, tg, tb] = sampleCurve(curve, t);
+        dst[i] = Math.round(tr * rootFactor);
+        dst[i + 1] = Math.round(tg * rootFactor);
+        dst[i + 2] = Math.round(tb * rootFactor);
+        dst[i + 3] = a;
+      }
     }
 
     outCtx.putImageData(outImg, 0, 0);
 
-    if (this.dyedCache.size > 40) {
+    if (this.dyedCache.size > 48) {
       const firstKey = this.dyedCache.keys().next().value;
       this.dyedCache.delete(firstKey);
     }
@@ -419,35 +532,131 @@ export class HairEngine {
     return outCanvas;
   }
 
-  _curveToCacheTag(colorId, curve) {
-    if (colorId !== 'original') return colorId;
+  _curveToCacheTag(colorId, curve, lighting) {
     const q = (arr) => arr.map((v) => Math.round(v / 8) * 8).join(',');
+    const expQ = Math.round((lighting?.exposure ?? 1) * 20);
+    const tintQ = (lighting?.tint ?? [1, 1, 1]).map((v) => Math.round(v * 20)).join(',');
+    if (colorId !== 'original') return `${colorId}:e${expQ}:t${tintQ}`;
     return `orig:${q(curve.shadow)}:${q(curve.mid)}:${q(curve.highlight)}`;
   }
 
-  renderHairExtension(ctx, width, height, face, styleId, colorId, naturalCurve) {
-    if (!face || face.faceOutOfFrame || face.strongProfile || styleId === 'none') return;
-    if (!this.assets.has(styleId)) return;
+  _smoothHeadPose(face, style, isLive) {
+    const baseScaleX = (face.faceW / HAIR_CANONICAL.faceW) * 1.01 * (style.scaleBias ?? 1.0);
+    const baseScaleY = (face.faceH / (HAIR_CANONICAL.chinY - HAIR_CANONICAL.hairlineY)) * 1.01 * (style.scaleBias ?? 1.0);
+    const scale = 0.52 * baseScaleX + 0.48 * baseScaleY;
+    const rawPose = {
+      x: face.eyeMid.x + face.yawRatio * face.faceW * 0.04,
+      y: face.eyeMid.y + (style.yOffsetBias ?? 0) * scale,
+      roll: face.rollRad,
+      scaleX: scale * (1.0 - Math.abs(face.yawRatio) * 0.14),
+      scaleY: scale,
+    };
+
+    if (!isLive || !this._livePose) {
+      if (isLive) this._livePose = rawPose;
+      return rawPose;
+    }
+
+    const jump = Math.hypot(rawPose.x - this._livePose.x, rawPose.y - this._livePose.y);
+    if (jump > face.faceW * 0.35) {
+      this._livePose = rawPose;
+      return rawPose;
+    }
+
+    const alpha = 0.50;
+    const next = {
+      x: this._livePose.x * (1 - alpha) + rawPose.x * alpha,
+      y: this._livePose.y * (1 - alpha) + rawPose.y * alpha,
+      roll: this._livePose.roll * (1 - alpha) + rawPose.roll * alpha,
+      scaleX: this._livePose.scaleX * (1 - alpha) + rawPose.scaleX * alpha,
+      scaleY: this._livePose.scaleY * (1 - alpha) + rawPose.scaleY * alpha,
+    };
+    this._livePose = next;
+    return next;
+  }
+
+  /**
+   * Render soft contact shadow onto forehead, temples, neck, and shoulders ONLY (never on wall background).
+   */
+  _drawContactShadow(ctx, width, height, face, frontCanvas, applyTransform) {
+    const sh = this._shadowCanvas;
+    const pm = this._personMaskCanvas;
+    if (sh.width !== width || sh.height !== height) {
+      sh.width = width;
+      sh.height = height;
+      pm.width = width;
+      pm.height = height;
+    }
+
+    const sctx = sh.getContext('2d');
+    sctx.clearRect(0, 0, width, height);
+    sctx.save();
+    const dropY = Math.max(2, face.faceH * 0.022);
+    const blurPx = Math.max(4, Math.round(face.faceW * 0.032));
+    sctx.filter = `brightness(0) blur(${blurPx}px)`;
+    sctx.translate(0, dropY);
+    applyTransform(sctx);
+    sctx.drawImage(frontCanvas, 0, 0);
+    sctx.restore();
+
+    // Build person-only receiving mask (face oval + neck/shoulders) so shadow NEVER falls on background wall
+    const pctx = pm.getContext('2d');
+    pctx.clearRect(0, 0, width, height);
+    pctx.fillStyle = '#000000';
+    if (face.faceOval && face.faceOval.length >= 10) {
+      pctx.beginPath();
+      face.faceOval.forEach((pt, idx) => (idx === 0 ? pctx.moveTo(pt.x, pt.y) : pctx.lineTo(pt.x, pt.y)));
+      pctx.closePath();
+      pctx.fill();
+    }
+    pctx.save();
+    pctx.translate(face.chin.x, face.chin.y);
+    pctx.rotate(face.rollRad);
+    pctx.beginPath();
+    pctx.moveTo(-face.faceW * 0.35, -face.faceH * 0.1);
+    pctx.lineTo(face.faceW * 0.35, -face.faceH * 0.1);
+    pctx.lineTo(face.faceW * 0.95, face.faceH * 1.4);
+    pctx.lineTo(-face.faceW * 0.95, face.faceH * 1.4);
+    pctx.closePath();
+    pctx.fill();
+    pctx.restore();
+
+    sctx.save();
+    sctx.globalCompositeOperation = 'destination-in';
+    sctx.drawImage(pm, 0, 0);
+    sctx.restore();
+
+    ctx.save();
+    ctx.globalCompositeOperation = 'multiply';
+    ctx.globalAlpha = 0.22;
+    ctx.drawImage(sh, 0, 0);
+    ctx.restore();
+  }
+
+  renderHairExtension(ctx, width, height, face, styleId, colorId, naturalCurve, lighting = NEUTRAL_LIGHTING, isLive = false) {
+    if (!face || face.faceOutOfFrame || face.strongProfile || styleId === 'none') {
+      if (isLive) this._livePose = null;
+      return;
+    }
+    const style = HAIRSTYLE_MAP[styleId];
+    if (!style || !this.assets.has(styleId)) return;
 
     const curve = colorId === 'original'
       ? (naturalCurve || DEFAULT_NATURAL_HAIR_CURVE)
-      : HAIR_CURVE_MAP[colorId];
+      : this._adaptCurveToLighting(HAIR_CURVE_MAP[colorId], lighting);
     if (!curve) return;
 
-    const cacheTag = this._curveToCacheTag(colorId, curve);
+    const cacheTag = this._curveToCacheTag(colorId, curve, colorId === 'original' ? NEUTRAL_LIGHTING : lighting);
     const backCanvas = this._getDyedLayerCanvas(styleId, 'back', curve, cacheTag);
     const frontCanvas = this._getDyedLayerCanvas(styleId, 'front', curve, cacheTag);
     if (!backCanvas || !frontCanvas) return;
 
-    // Proportional similarity transform matching child & adult head proportions cleanly
-    const scaleX = (face.faceW / HAIR_CANONICAL.faceW) * 1.01;
-    const scaleY = (face.faceH / (HAIR_CANONICAL.chinY - HAIR_CANONICAL.hairlineY)) * 1.01;
-    const scale = 0.52 * scaleX + 0.48 * scaleY;
+    const pose = this._smoothHeadPose(face, style, isLive);
 
     const applyTransform = (c) => {
-      c.translate(face.eyeMid.x, face.eyeMid.y);
-      c.rotate(face.rollRad);
-      c.scale(scale, scale);
+      c.translate(pose.x, pose.y);
+      c.rotate(pose.roll);
+      c.scale(pose.scaleX, pose.scaleY);
       c.translate(-HAIR_CANONICAL.cx, -HAIR_CANONICAL.eyeY);
     };
 
@@ -464,18 +673,19 @@ export class HairEngine {
     lctx.drawImage(backCanvas, 0, 0);
     lctx.restore();
 
-    // Carve out lower face (below upper forehead parting) + central neck cleanly without forehead arch notch or halo
+    // Carve out lower face & central neck cleanly (for bangs styles, carve below eyebrow line)
     lctx.save();
     lctx.globalCompositeOperation = 'destination-out';
-    const feather = Math.max(4, Math.round(face.faceW * 0.026));
+    const feather = Math.max(3, Math.round(face.faceW * 0.018));
     lctx.filter = `blur(${feather}px)`;
     lctx.fillStyle = '#000000';
 
     if (face.faceOval && face.faceOval.length >= 10) {
       const cx = face.eyeMid.x;
       const cy = (face.forehead.y + face.chin.y) * 0.5;
-      // Start face cutout cleanly around upper eyebrow / lower forehead so natural wig parting stays intact
-      const topSkipY = face.eyeMid.y - face.faceH * 0.22;
+      const topSkipY = style.hasBangs
+        ? face.eyeMid.y - face.faceH * 0.14
+        : face.eyeMid.y - face.faceH * 0.22;
       lctx.beginPath();
       face.faceOval.forEach((pt, idx) => {
         const px = cx + (pt.x - cx) * 0.94;
@@ -487,12 +697,11 @@ export class HairEngine {
       lctx.fill();
     }
 
-    // Carve out central neck column cleanly matching anatomical neck width
     lctx.save();
     lctx.translate(face.chin.x, face.chin.y);
     lctx.rotate(face.rollRad);
-    const neckHalfTop = face.faceW * 0.25;
-    const neckHalfBot = face.faceW * 0.33;
+    const neckHalfTop = face.faceW * 0.23;
+    const neckHalfBot = face.faceW * 0.31;
     const neckDepth = face.faceH * 1.45;
     lctx.beginPath();
     lctx.moveTo(-neckHalfTop, -face.faceH * 0.14);
@@ -504,11 +713,23 @@ export class HairEngine {
     lctx.restore();
     lctx.restore();
 
-    ctx.drawImage(layer, 0, 0);
-
-    // Subtle front face-framing wisps
+    // Match webcam optical softness on lower-res streams so hair doesn't look hyper-sharp over soft skin
     ctx.save();
-    ctx.globalAlpha = 0.86;
+    if (width <= 720) {
+      ctx.filter = 'blur(0.45px)';
+    }
+    ctx.drawImage(layer, 0, 0);
+    ctx.restore();
+
+    // Soft contact shadow onto forehead/temples/shoulders ONLY
+    this._drawContactShadow(ctx, width, height, face, frontCanvas, applyTransform);
+
+    // Draw bangs & front temple wisps cleanly over forehead/temples
+    ctx.save();
+    if (width <= 720) {
+      ctx.filter = 'blur(0.4px)';
+    }
+    ctx.globalAlpha = style.hasBangs ? 0.95 : 0.86;
     applyTransform(ctx);
     ctx.drawImage(frontCanvas, 0, 0);
     ctx.restore();

@@ -10,10 +10,6 @@ Canonical face anchor:
   eye_y = 300
   chin_y = 426 (landmark 152)
   face_w = 198
-Target bottoms in canonical space:
-  ear:      ~475 (right below ears / jaw)
-  shoulder: ~595 (right at shoulders / collarbone)
-  long:     ~980 (long flowing past chest)
 """
 
 import json
@@ -38,13 +34,58 @@ CANONICAL = {
 }
 
 SPECS = {
+    "mash": {
+        "src": "hair_mash_raw.jpg",
+        "raw_cx": 430.0,
+        "raw_hairline_y": 432.0,
+        "raw_face_w": 376.0,
+        "crown_scale_y": 1.06,
+        "lower_scale_y": 1.00,
+        "has_bangs": True,
+        "remove_floating_brow": True,
+        "taper_bottom_y": (356, 404),
+    },
+    "center": {
+        "src": "hair_center_raw.jpg",
+        "raw_cx": 431.0,
+        "raw_hairline_y": 386.0,
+        "raw_face_w": 408.0,
+        "crown_scale_y": 1.18,
+        "lower_scale_y": 1.02,
+        "has_bangs": False,
+        "remove_floating_brow": False,
+        "taper_bottom_y": (355, 398),
+    },
+    "spiky": {
+        "src": "hair_spiky_raw.jpg",
+        "raw_cx": 432.0,
+        "raw_hairline_y": 408.0,
+        "raw_face_w": 418.0,
+        "crown_scale_y": 1.02,
+        "lower_scale_y": 0.98,
+        "has_bangs": True,
+        "remove_floating_brow": False,
+        "taper_bottom_y": (350, 395),
+    },
+    "wolf": {
+        "src": "hair_wolf_raw.jpg",
+        "raw_cx": 430.0,
+        "raw_hairline_y": 392.0,
+        "raw_face_w": 392.0,
+        "crown_scale_y": 0.96,
+        "lower_scale_y": 1.04,
+        "has_bangs": True,
+        "remove_floating_brow": False,
+    },
     "ear": {
         "src": "hair_ear_raw.jpg",
         "raw_cx": 431.0,
         "raw_hairline_y": 272.0,
         "raw_face_w": 324.0,
         "crown_scale_y": 1.15,
-        "lower_scale_y": 0.78,  # lands cleanly around y ~ 475 (just below ears/jaw)
+        "lower_scale_y": 0.78,
+        "has_bangs": False,
+        "remove_floating_brow": False,
     },
     "shoulder": {
         "src": "hair_shoulder_raw.jpg",
@@ -52,7 +93,9 @@ SPECS = {
         "raw_hairline_y": 284.0,
         "raw_face_w": 326.0,
         "crown_scale_y": 1.12,
-        "lower_scale_y": 0.80,  # keeps full feathered tips landing cleanly around y ~ 595 (shoulders)
+        "lower_scale_y": 0.80,
+        "has_bangs": False,
+        "remove_floating_brow": False,
     },
     "long": {
         "src": "hair_long_raw.jpg",
@@ -60,7 +103,9 @@ SPECS = {
         "raw_hairline_y": 190.0,
         "raw_face_w": 222.0,
         "crown_scale_y": 1.15,
-        "lower_scale_y": 0.90,  # flows smoothly down to y ~ 980 (chest/waist)
+        "lower_scale_y": 0.90,
+        "has_bangs": False,
+        "remove_floating_brow": False,
     },
 }
 
@@ -109,14 +154,49 @@ def chroma_key_and_despill(im: Image.Image) -> Image.Image:
     return Image.frombytes("RGBA", (w, h), bytes(out))
 
 
-def clean_inner_cap_lining(rgba, raw_rgb, raw_cx, raw_hairline_y, raw_face_w):
+def remove_floating_brow_islands(rgba: Image.Image, raw_cx: float, raw_face_w: float, raw_hairline_y: float) -> Image.Image:
+    """
+    In hair_mash_raw, faint isolated brow arcs sit inside the green cavity below see-through bangs.
+    Scan vertically inside central face cavity; any disconnected non-transparent cluster below
+    a transparent green gap in the brow band gets erased cleanly.
+    """
+    w, h = rgba.size
+    buf = bytearray(rgba.tobytes())
+    x_min = max(0, int(raw_cx - raw_face_w * 0.34))
+    x_max = min(w - 1, int(raw_cx + raw_face_w * 0.34))
+    y_scan_top = max(0, int(raw_hairline_y + raw_face_w * 0.16))
+    y_scan_bot = min(h - 1, int(raw_hairline_y + raw_face_w * 0.44))
+
+    for x in range(x_min, x_max + 1):
+        seen_gap = False
+        gap_run = 0
+        for y in range(y_scan_top, y_scan_bot + 1):
+            a = buf[(y * w + x) * 4 + 3]
+            if a < 40:
+                gap_run += 1
+                if gap_run >= 6:
+                    seen_gap = True
+            else:
+                if seen_gap:
+                    buf[(y * w + x) * 4 + 3] = 0
+                else:
+                    gap_run = 0
+    return Image.frombytes("RGBA", (w, h), bytes(buf))
+
+
+def clean_inner_cap_lining(rgba, raw_rgb, spec):
+    raw_cx = spec["raw_cx"]
+    raw_hairline_y = spec["raw_hairline_y"]
+    raw_face_w = spec["raw_face_w"]
+    has_bangs = spec.get("has_bangs", False)
+
     w, h = rgba.size
     hole_mask = Image.new("L", (w, h), 0)
     draw = ImageDraw.Draw(hole_mask)
 
-    rx = raw_face_w * 0.45
-    ry = raw_face_w * 0.62
-    cy = raw_hairline_y + raw_face_w * 0.68
+    rx = raw_face_w * 0.44
+    ry = raw_face_w * 0.60
+    cy = raw_hairline_y + raw_face_w * (0.82 if has_bangs else 0.68)
     draw.ellipse((raw_cx - rx, cy - ry, raw_cx + rx, cy + ry), fill=255)
     neck_rx = raw_face_w * 0.34
     draw.rectangle((raw_cx - neck_rx, cy + ry * 0.35, raw_cx + neck_rx, h), fill=255)
@@ -126,8 +206,8 @@ def clean_inner_cap_lining(rgba, raw_rgb, raw_cx, raw_hairline_y, raw_face_w):
     r_hole = hole_mask.tobytes()
     r_orig = raw_rgb.tobytes()
 
-    bangs_fade_top = cy - ry * 0.45
-    bangs_fade_bot = cy + ry * 0.05
+    bangs_fade_top = cy - ry * (0.20 if has_bangs else 0.45)
+    bangs_fade_bot = cy + ry * (0.18 if has_bangs else 0.05)
 
     for idx in range(w * h):
         hval = r_hole[idx]
@@ -142,42 +222,31 @@ def clean_inner_cap_lining(rgba, raw_rgb, raw_cx, raw_hairline_y, raw_face_w):
             else:
                 y = idx // w
                 if y <= bangs_fade_top:
-                    erase *= 0.25
+                    erase *= (0.05 if has_bangs else 0.25)
                 elif y < bangs_fade_bot:
                     frac = (y - bangs_fade_top) / (bangs_fade_bot - bangs_fade_top)
-                    erase *= 0.25 + 0.75 * frac
+                    base = 0.05 if has_bangs else 0.25
+                    erase *= base + (1.0 - base) * frac
             r_rgba[j + 3] = int(round(r_rgba[j + 3] * (1.0 - erase)))
 
     return Image.frombytes("RGBA", (w, h), bytes(r_rgba))
 
 
 def normalize_to_canonical(rgba: Image.Image, spec: dict) -> Image.Image:
-    """
-    Scale upper crown (above hairline) with crown_scale_y so child skull is covered naturally,
-    and scale lower hair (below hairline) with lower_scale_y so ear/shoulder/long preserve full tips
-    at exact anatomical heights.
-    """
     scale_x = CANONICAL["faceW"] / spec["raw_face_w"]
     split_y = int(round(spec["raw_hairline_y"] + spec["raw_face_w"] * 0.22))
 
-    # Top part (crown -> upper temples)
     top_crop = rgba.crop((0, 0, rgba.width, split_y))
     top_w = int(round(top_crop.width * scale_x))
     top_h = int(round(top_crop.height * scale_x * spec["crown_scale_y"]))
     top_resized = top_crop.resize((top_w, top_h), Image.Resampling.LANCZOS)
 
-    # Lower part (upper temples -> hair tips)
     bot_crop = rgba.crop((0, split_y, rgba.width, rgba.height))
     bot_w = int(round(bot_crop.width * scale_x))
     bot_h = int(round(bot_crop.height * scale_x * spec["lower_scale_y"]))
     bot_resized = bot_crop.resize((bot_w, bot_h), Image.Resampling.LANCZOS)
 
     dx = int(round(CANONICAL["cx"] - spec["raw_cx"] * scale_x))
-    # Place split seam right below hairlineY (~258px)
-    seam_y = int(round(CANONICAL["hairlineY"] + CANONICAL["faceW"] * 0.22))
-    # Align top_crop bottom to seam_y
-    top_y = seam_y - top_h
-    # Actually place hairline slightly accurately by shifting seam relative to crown_scale_y
     hairline_offset_raw = split_y - spec["raw_hairline_y"]
     seam_y = int(round(CANONICAL["hairlineY"] + hairline_offset_raw * scale_x * spec["crown_scale_y"]))
     top_y = seam_y - top_h
@@ -188,31 +257,44 @@ def normalize_to_canonical(rgba: Image.Image, spec: dict) -> Image.Image:
     return canvas
 
 
-def build_back_and_front(canonical_rgba: Image.Image) -> tuple[Image.Image, Image.Image]:
+def build_back_and_front(canonical_rgba: Image.Image, has_bangs: bool) -> tuple[Image.Image, Image.Image]:
     cx = CANONICAL["cx"]
     hairline_y = CANONICAL["hairlineY"]
+    eye_y = CANONICAL["eyeY"]
     chin_y = CANONICAL["chinY"]
     face_w = CANONICAL["faceW"]
 
     back = canonical_rgba.copy()
 
-    # Soft outer temple & crown hairline wisps only (strictly leaves center forehead, brows, eyes, nose, mouth clear)
     front_allow = Image.new("L", (CANVAS_W, CANVAS_H), 0)
     fdraw = ImageDraw.Draw(front_allow)
-    fdraw.ellipse(
-        (cx - face_w * 0.85, hairline_y - face_w * 0.62, cx + face_w * 0.85, chin_y + face_w * 0.25),
-        fill=200,
-    )
-    front_allow = front_allow.filter(ImageFilter.GaussianBlur(radius=28))
+    if has_bangs:
+        # Keep top crown, forehead bangs (down to just above eyes), and outer temple wisps
+        fdraw.ellipse(
+            (cx - face_w * 0.92, hairline_y - face_w * 0.78, cx + face_w * 0.92, chin_y + face_w * 0.25),
+            fill=245,
+        )
+    else:
+        fdraw.ellipse(
+            (cx - face_w * 0.85, hairline_y - face_w * 0.62, cx + face_w * 0.85, chin_y + face_w * 0.25),
+            fill=200,
+        )
+    front_allow = front_allow.filter(ImageFilter.GaussianBlur(radius=24))
 
     protect = Image.new("L", (CANVAS_W, CANVAS_H), 0)
     pdraw = ImageDraw.Draw(protect)
-    # Protect central face & center forehead so there's NO harsh arch across forehead
-    pdraw.ellipse(
-        (cx - face_w * 0.50, hairline_y - 12, cx + face_w * 0.50, chin_y + face_w * 0.60),
-        fill=255,
-    )
-    protect = protect.filter(ImageFilter.GaussianBlur(radius=26))
+    if has_bangs:
+        # Protect eyes, glasses, nose, cheeks, mouth (from eye_y - 16 downward)
+        pdraw.ellipse(
+            (cx - face_w * 0.45, eye_y - 18, cx + face_w * 0.45, chin_y + face_w * 0.65),
+            fill=255,
+        )
+    else:
+        pdraw.ellipse(
+            (cx - face_w * 0.50, hairline_y - 12, cx + face_w * 0.50, chin_y + face_w * 0.60),
+            fill=255,
+        )
+    protect = protect.filter(ImageFilter.GaussianBlur(radius=18 if has_bangs else 26))
 
     allow_b = front_allow.tobytes()
     prot_b = protect.tobytes()
@@ -242,9 +324,20 @@ def main():
         raw_path = os.path.join(RAW_DIR, spec["src"])
         raw_rgb = Image.open(raw_path).convert("RGB")
         keyed = chroma_key_and_despill(raw_rgb)
-        cleaned = clean_inner_cap_lining(keyed, raw_rgb, spec["raw_cx"], spec["raw_hairline_y"], spec["raw_face_w"])
+        if spec.get("remove_floating_brow"):
+            keyed = remove_floating_brow_islands(keyed, spec["raw_cx"], spec["raw_face_w"], spec["raw_hairline_y"])
+        cleaned = clean_inner_cap_lining(keyed, raw_rgb, spec)
         canonical = normalize_to_canonical(cleaned, spec)
-        back, front = build_back_and_front(canonical)
+        if spec.get("taper_bottom_y"):
+            y0, y1 = spec["taper_bottom_y"]
+            cb = bytearray(canonical.tobytes())
+            for y in range(y0, CANVAS_H):
+                factor = 0.0 if y >= y1 else max(0.0, (y1 - y) / (y1 - y0))
+                row_off = y * CANVAS_W * 4
+                for x in range(CANVAS_W):
+                    cb[row_off + x * 4 + 3] = int(round(cb[row_off + x * 4 + 3] * factor))
+            canonical = Image.frombytes("RGBA", (CANVAS_W, CANVAS_H), bytes(cb))
+        back, front = build_back_and_front(canonical, spec.get("has_bangs", False))
 
         back_path = os.path.join(OUT_DIR, f"{kind}-back.png")
         front_path = os.path.join(OUT_DIR, f"{kind}-front.png")
@@ -287,13 +380,19 @@ def main():
             outline=(70, 140, 230),
             width=3,
         )
+        # Eye line guide
+        d_draw.line((CANONICAL["cx"] - 60, CANONICAL["eyeY"], CANONICAL["cx"] + 60, CANONICAL["eyeY"]), fill=(220, 70, 90), width=2)
         diag.paste(back, (0, 0), back)
         diag.paste(front, (0, 0), front)
-        previews.append(diag.resize((360, 540), Image.Resampling.LANCZOS))
+        previews.append(diag.resize((300, 450), Image.Resampling.LANCZOS))
 
-    sheet = Image.new("RGB", (360 * 3, 540), (255, 255, 255))
+    cols = 4
+    rows = 2
+    sheet = Image.new("RGB", (300 * cols, 450 * rows), (255, 255, 255))
     for i, p in enumerate(previews):
-        sheet.paste(p, (i * 360, 0))
+        r = i // cols
+        c = i % cols
+        sheet.paste(p, (c * 300, r * 450))
     sheet_path = os.path.join(DIAG_DIR, "hair_assets_preview.png")
     sheet.save(sheet_path)
     with open(os.path.join(DIAG_DIR, "hair_assets_meta.json"), "w", encoding="utf-8") as f:

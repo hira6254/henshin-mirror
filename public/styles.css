@@ -1,4 +1,4 @@
-/* Henshin Mirror — Bright, friendly ceramic-style UI for 360-430 CSS px mobile portrait */
+/* Henshin Mirror — Bright ceramic-style responsive UI for 360-430 CSS px mobile portrait */
 :root {
   --bg-page: #fff9f2;
   --bg-card: #ffffff;
@@ -61,10 +61,10 @@ input {
   max-width: 480px;
   min-height: 100dvh;
   margin: 0 auto;
-  padding: 6px 10px 14px;
+  padding: 6px 10px 12px;
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: 7px;
 }
 
 /* Header */
@@ -73,23 +73,23 @@ input {
   align-items: center;
   justify-content: space-between;
   gap: 6px;
-  min-height: 46px;
+  min-height: 44px;
 }
 
 .brand-title {
   margin: 0;
-  font-size: 1.08rem;
+  font-size: 1.04rem;
   font-weight: 800;
   letter-spacing: -0.01em;
   display: flex;
   align-items: center;
-  gap: 5px;
+  gap: 4px;
   color: var(--ink-main);
   white-space: nowrap;
 }
 
 .brand-sparkle {
-  font-size: 1.15rem;
+  font-size: 1.1rem;
 }
 
 .top-actions {
@@ -100,10 +100,10 @@ input {
 
 .top-btn {
   min-height: 44px;
-  padding: 0 12px;
+  padding: 0 11px;
   border-radius: var(--radius-pill);
   border: 1.5px solid var(--border-soft);
-  font-size: 0.86rem;
+  font-size: 0.84rem;
   font-weight: 700;
   cursor: pointer;
   display: inline-flex;
@@ -139,7 +139,7 @@ input {
 .main-stage {
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: 7px;
   flex: 1;
 }
 
@@ -147,7 +147,7 @@ input {
 .mirror-frame {
   position: relative;
   width: 100%;
-  height: clamp(236px, 43dvh, 430px);
+  height: clamp(214px, 38dvh, 400px);
   border-radius: var(--radius-lg);
   background: linear-gradient(160deg, #f3ebdf 0%, #ebe1d3 100%);
   border: 3px solid #ffffff;
@@ -174,7 +174,7 @@ input {
   z-index: 5;
   background: rgba(31, 36, 51, 0.82);
   color: #ffffff;
-  font-size: 0.82rem;
+  font-size: 0.8rem;
   font-weight: 700;
   padding: 6px 14px;
   border-radius: var(--radius-pill);
@@ -193,7 +193,7 @@ input {
   background: rgba(37, 132, 232, 0.9);
 }
 
-/* Mirror Overlay (welcome / stopped / errors) */
+/* Mirror Overlay */
 .mirror-overlay {
   position: absolute;
   inset: 0;
@@ -202,7 +202,7 @@ input {
   display: flex;
   align-items: center;
   justify-content: center;
-  padding: 14px;
+  padding: 12px;
 }
 
 .overlay-card {
@@ -212,17 +212,17 @@ input {
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 8px;
+  gap: 6px;
 }
 
 .overlay-icon {
-  font-size: 2.1rem;
+  font-size: 1.9rem;
   line-height: 1;
 }
 
 .overlay-title {
   margin: 0;
-  font-size: 1rem;
+  font-size: 0.96rem;
   font-weight: 800;
   line-height: 1.4;
   color: var(--ink-main);
@@ -230,7 +230,7 @@ input {
 
 .overlay-desc {
   margin: 0;
-  font-size: 0.8rem;
+  font-size: 0.78rem;
   line-height: 1.45;
   color: var(--ink-sub);
 }
@@ -245,18 +245,18 @@ input {
 }
 
 .action-btn {
-  min-height: 46px;
-  padding: 0 16px;
+  min-height: 44px;
+  padding: 0 14px;
   border-radius: var(--radius-pill);
   border: none;
-  font-size: 0.9rem;
+  font-size: 0.88rem;
   font-weight: 800;
   cursor: pointer;
   display: inline-flex;
   align-items: center;
   justify-content: center;
   gap: 6px;
-  flex: 1 1 136px;
+  flex: 1 1 132px;
 }
 
 .action-btn-primary {
@@ -279,13 +279,13 @@ input {
 }
 
 .source-btn {
-  min-height: 46px;
-  padding: 6px 10px;
+  min-height: 44px;
+  padding: 5px 8px;
   border-radius: var(--radius-md);
   border: 1.5px solid var(--border-soft);
   background: var(--bg-card);
   color: var(--ink-main);
-  font-size: 0.88rem;
+  font-size: 0.85rem;
   font-weight: 800;
   cursor: pointer;
   display: inline-flex;
@@ -317,7 +317,7 @@ input {
   background: var(--bg-card);
   border: 1.5px solid var(--border-soft);
   border-radius: var(--radius-md);
-  padding: 4px 10px;
+  padding: 3px 10px;
 }
 
 .mirror-toggle-label {
@@ -339,16 +339,16 @@ input {
 .mirror-toggle-text {
   display: flex;
   flex-direction: column;
-  line-height: 1.25;
+  line-height: 1.22;
 }
 
 .mirror-toggle-text strong {
-  font-size: 0.84rem;
+  font-size: 0.82rem;
   font-weight: 800;
 }
 
 .mirror-toggle-text small {
-  font-size: 0.72rem;
+  font-size: 0.7rem;
   color: var(--ink-sub);
 }
 
@@ -357,11 +357,11 @@ input {
   background: var(--bg-card);
   border: 1.5px solid var(--border-soft);
   border-radius: var(--radius-lg);
-  padding: 10px;
+  padding: 8px;
   box-shadow: var(--shadow-card);
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: 7px;
 }
 
 /* Presets */
@@ -373,18 +373,18 @@ input {
 
 .preset-chip {
   min-height: 44px;
-  padding: 6px 8px;
+  padding: 4px 6px;
   border-radius: var(--radius-md);
   border: 1.5px solid var(--border-soft);
   background: var(--bg-soft);
   color: var(--ink-main);
-  font-size: 0.78rem;
+  font-size: 0.76rem;
   font-weight: 800;
   cursor: pointer;
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: 6px;
+  gap: 5px;
 }
 
 .preset-chip:active {
@@ -405,35 +405,35 @@ input {
 }
 
 .dot {
-  width: 11px;
-  height: 11px;
+  width: 10px;
+  height: 10px;
   border-radius: 50%;
   display: inline-block;
   border: 1px solid rgba(0, 0, 0, 0.15);
 }
 
-.dot-red { background: #d22432; }
-.dot-green { background: #23a455; }
-.dot-blue { background: #227de5; }
+.dot-red { background: #c82b38; }
+.dot-green { background: #2a9c58; }
+.dot-blue { background: #2876d8; }
 
 /* Category Tabs */
 .tab-bar {
   display: grid;
   grid-template-columns: repeat(3, 1fr);
-  gap: 6px;
+  gap: 5px;
   background: var(--bg-soft);
   padding: 4px;
   border-radius: var(--radius-md);
 }
 
 .tab-btn {
-  min-height: 46px;
-  padding: 4px 4px;
+  min-height: 44px;
+  padding: 3px 4px;
   border-radius: 10px;
   border: none;
   background: transparent;
   color: var(--ink-sub);
-  font-size: 0.84rem;
+  font-size: 0.82rem;
   font-weight: 800;
   cursor: pointer;
   display: flex;
@@ -450,7 +450,7 @@ input {
 }
 
 .tab-badge {
-  font-size: 0.68rem;
+  font-size: 0.66rem;
   font-weight: 700;
   color: var(--accent-coral-dark);
   max-width: 100%;
@@ -461,7 +461,7 @@ input {
 
 /* Ruby spacing */
 ruby rt {
-  font-size: 0.58em;
+  font-size: 0.56em;
   font-weight: 600;
   color: inherit;
   opacity: 0.85;
@@ -470,7 +470,7 @@ ruby rt {
 /* Choice Grids */
 .choice-grid {
   display: grid;
-  gap: 6px;
+  gap: 5px;
 }
 
 .choice-grid-4 {
@@ -482,20 +482,23 @@ ruby rt {
 }
 
 .choice-btn {
-  min-height: 50px;
-  padding: 6px 6px;
-  border-radius: var(--radius-md);
+  min-height: 46px;
+  padding: 4px 3px;
+  border-radius: 12px;
   border: 2px solid var(--border-soft);
   background: #ffffff;
   color: var(--ink-main);
-  font-size: 0.82rem;
+  font-size: 0.74rem;
   font-weight: 800;
   cursor: pointer;
   position: relative;
   display: flex;
+  flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 6px;
+  gap: 2px;
+  line-height: 1.15;
+  text-align: center;
   transition: border-color 0.12s ease, background-color 0.12s ease, transform 0.1s ease;
 }
 
@@ -509,27 +512,35 @@ ruby rt {
 }
 
 .choice-btn-style {
-  flex-direction: column;
-  gap: 2px;
-  min-height: 56px;
-  font-size: 0.8rem;
+  min-height: 50px;
+  font-size: 0.75rem;
 }
 
 .choice-swatch {
-  width: 20px;
-  height: 20px;
+  width: 18px;
+  height: 18px;
   border-radius: 50%;
   border: 1.5px solid rgba(0, 0, 0, 0.16);
   flex-shrink: 0;
 }
 
 .choice-swatch-iris {
-  box-shadow: inset 0 0 0 4px rgba(0, 0, 0, 0.18), inset 0 0 0 7px rgba(0, 0, 0, 0.65);
+  box-shadow: inset 0 0 0 3px rgba(0, 0, 0, 0.16), inset 0 0 0 6px rgba(0, 0, 0, 0.65);
+}
+
+.choice-label-row {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  max-width: 100%;
+  white-space: nowrap;
+  letter-spacing: -0.03em;
 }
 
 .choice-check {
   display: none;
-  font-size: 0.78rem;
+  font-size: 0.72rem;
   font-weight: 900;
   color: var(--accent-coral-dark);
 }
@@ -542,24 +553,24 @@ ruby rt {
 .eye-target-row {
   display: grid;
   grid-template-columns: repeat(3, 1fr);
-  gap: 6px;
-  margin-bottom: 8px;
+  gap: 5px;
+  margin-bottom: 6px;
 }
 
 .target-btn {
   min-height: 44px;
-  padding: 4px 6px;
+  padding: 4px 5px;
   border-radius: var(--radius-pill);
   border: 1.5px solid var(--border-soft);
   background: var(--bg-soft);
   color: var(--ink-main);
-  font-size: 0.78rem;
+  font-size: 0.74rem;
   font-weight: 800;
   cursor: pointer;
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: 5px;
+  gap: 4px;
 }
 
 .target-btn.is-active {
@@ -569,26 +580,60 @@ ruby rt {
 }
 
 .target-dot {
-  width: 12px;
-  height: 12px;
+  width: 11px;
+  height: 11px;
   border-radius: 50%;
   border: 1.5px solid rgba(0, 0, 0, 0.25);
   background: #4b382c;
   flex-shrink: 0;
 }
 
+/* Lens Finish Row (Natural vs Vivid) */
+.finish-row {
+  margin-top: 6px;
+  display: grid;
+  grid-template-columns: auto 1fr 1fr;
+  align-items: center;
+  gap: 6px;
+}
+
+.finish-caption {
+  font-size: 0.74rem;
+  font-weight: 800;
+  color: var(--ink-sub);
+  padding-left: 2px;
+}
+
+.finish-btn {
+  min-height: 44px;
+  padding: 4px 8px;
+  border-radius: var(--radius-pill);
+  border: 1.5px solid var(--border-soft);
+  background: var(--bg-soft);
+  color: var(--ink-main);
+  font-size: 0.78rem;
+  font-weight: 800;
+  cursor: pointer;
+}
+
+.finish-btn.is-active {
+  background: #fff1f5;
+  border-color: var(--accent-coral);
+  color: #a61d40;
+}
+
 /* Strength Slider */
 .strength-row {
-  margin-top: 8px;
+  margin-top: 4px;
   display: flex;
   align-items: center;
   gap: 10px;
   min-height: 44px;
-  padding: 0 4px;
+  padding: 0 2px;
 }
 
 .strength-label {
-  font-size: 0.8rem;
+  font-size: 0.76rem;
   font-weight: 800;
   color: var(--ink-sub);
   display: flex;
@@ -599,7 +644,7 @@ ruby rt {
 
 .strength-label strong {
   color: var(--ink-main);
-  min-width: 36px;
+  min-width: 34px;
 }
 
 .strength-slider {
@@ -612,22 +657,25 @@ ruby rt {
 /* Compact phone optimization (360px width) */
 @media (max-width: 380px) {
   .app-shell {
-    padding: 5px 8px 12px;
-    gap: 6px;
+    padding: 4px 7px 10px;
+    gap: 5px;
   }
   .mirror-frame {
-    height: clamp(216px, 41dvh, 360px);
+    height: clamp(198px, 36dvh, 330px);
   }
   .choice-btn {
-    font-size: 0.76rem;
-    padding: 4px;
-    gap: 4px;
+    font-size: 0.68rem;
+    padding: 3px 2px;
+    min-height: 45px;
   }
   .choice-swatch {
-    width: 16px;
-    height: 16px;
+    width: 15px;
+    height: 15px;
   }
   .preset-chip {
-    font-size: 0.74rem;
+    font-size: 0.71rem;
+  }
+  .target-btn {
+    font-size: 0.69rem;
   }
 }

@@ -10,7 +10,7 @@
   <meta name="robots" content="noindex, nofollow, noarchive" />
   <title>へんしんミラー｜かぞくでたのしむ まほうのかがみ</title>
   <link rel="icon" type="image/svg+xml" href="./favicon.svg" />
-  <link rel="stylesheet" href="./styles.css" />
+  <link rel="stylesheet" href="./styles.css?v=2" />
 </head>
 <body>
   <div class="app-shell">
@@ -48,7 +48,7 @@
         <video id="camera-video" playsinline muted class="sr-only-video" aria-hidden="true"></video>
         <canvas id="mirror-canvas" class="mirror-canvas"></canvas>
 
-        <!-- Compact non-blocking status pill (loading / face not found / info) -->
+        <!-- Compact non-blocking status pill -->
         <div id="status-pill" class="status-pill hidden" role="status" aria-live="polite"></div>
 
         <!-- Overlay for stopped camera / initial welcome / errors -->
@@ -179,17 +179,17 @@
           </button>
         </div>
 
-        <!-- Panel 1: Hairstyle -->
+        <!-- Panel 1: Hairstyle (8 styles: 4 men's + base/long) -->
         <div id="panel-hair-style" class="tab-panel" role="tabpanel" aria-labelledby="tab-hair-style">
           <div id="grid-hair-style" class="choice-grid choice-grid-4"></div>
         </div>
 
-        <!-- Panel 2: Hair Color -->
+        <!-- Panel 2: Hair Color (8 realistic salon colors) -->
         <div id="panel-hair-color" class="tab-panel hidden" role="tabpanel" aria-labelledby="tab-hair-color">
-          <div id="grid-hair-color" class="choice-grid choice-grid-3"></div>
+          <div id="grid-hair-color" class="choice-grid choice-grid-4"></div>
         </div>
 
-        <!-- Panel 3: Iris Color -->
+        <!-- Panel 3: Iris Color (12 colors x Natural/Vivid finish) -->
         <div id="panel-eye-color" class="tab-panel hidden" role="tabpanel" aria-labelledby="tab-eye-color">
           <div class="eye-target-row" role="group" aria-label="どの目の色をかえるか">
             <button type="button" class="target-btn is-active" data-eye-target="both" aria-label="りょう目">
@@ -204,11 +204,20 @@
               <span><ruby>自分<rt>じぶん</rt></ruby>の<ruby>左目<rt>ひだりめ</rt></ruby></span>
             </button>
           </div>
-          <div id="grid-eye-color" class="choice-grid choice-grid-3"></div>
+          <div id="grid-eye-color" class="choice-grid choice-grid-4"></div>
+          <div class="finish-row" role="group" aria-label="カラコンのしつかん">
+            <span class="finish-caption">しつかん</span>
+            <button type="button" class="finish-btn is-active" data-eye-finish="natural" aria-label="ナチュラル">
+              ナチュラル
+            </button>
+            <button type="button" class="finish-btn" data-eye-finish="vivid" aria-label="くっきり">
+              くっきり
+            </button>
+          </div>
           <div class="strength-row">
             <label for="eye-strength" class="strength-label">
               <span>いろの こさ</span>
-              <strong id="eye-strength-val">78%</strong>
+              <strong id="eye-strength-val">72%</strong>
             </label>
             <input
               type="range"
@@ -216,7 +225,7 @@
               min="25"
               max="100"
               step="1"
-              value="78"
+              value="72"
               class="strength-slider"
               aria-label="目の色のこさ"
             />
@@ -226,6 +235,6 @@
     </main>
   </div>
 
-  <script type="module" src="./js/app.js"></script>
+  <script type="module" src="./js/app.js?v=2"></script>
 </body>
 </html>

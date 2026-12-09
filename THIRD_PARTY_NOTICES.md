@@ -42,6 +42,6 @@
 
 ## 4. オリジナル髪延長透過素材（Original Hair Extension Assets）
 
-- **Files**: `public/assets/hair/ear-back.png`, `ear-front.png`, `shoulder-back.png`, `shoulder-front.png`, `long-back.png`, `long-front.png`
+- **Files**: `public/assets/hair/{mash,center,spiky,wolf,ear,shoulder,long}-{back,front}.png`（全7スタイル×2レイヤー）
 - **Origin**: 本プロジェクト用に独自生成・透過処理したオリジナルの髪延長レイヤー素材（実在人物の写真ではありません）
-- **License**: 本リポジトリのプライベート家族利用・配布条件に準拠し、同一配信元から配布可能。
+- **License**: 本リポジトリの家族利用・配布条件に準拠し、同一配信元から配布可能。

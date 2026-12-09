@@ -3,7 +3,7 @@
  * Strictly self-hosted (no external network requests), serializes IMAGE/VIDEO mode switching,
  * handles GPU->CPU delegate fallback, and cleans up MPMask buffers immediately.
  */
-import { MEDIAPIPE_PATHS } from './config.js';
+import { MEDIAPIPE_PATHS } from './config.js?v=2';
 
 export const RIGHT_EYE_IRIS = [468, 469, 470, 471, 472];
 export const LEFT_EYE_IRIS = [473, 474, 475, 476, 477];

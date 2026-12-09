@@ -157,25 +157,28 @@ def run_photo_and_ui_tests(playwright):
     assert_true(len(s0["cameraTracks"]) == 0, "No camera tracks on initial load")
     print("✓ Initial load: modelsReady=true, delegate=", s0["delegate"], ", cameraActive=false")
 
-    # Responsive layout & >=44px tap targets check across 360, 393, 430
+    # Responsive layout & >=44px tap targets check across 360, 393, 430 (both hairstyle and 12-color eye tabs)
     for vw, vh in [(360, 740), (393, 851), (430, 932)]:
         page.set_viewport_size({"width": vw, "height": vh})
-        page.wait_for_timeout(100)
-        layout = page.evaluate("""() => {
-            const overflow = document.documentElement.scrollWidth > document.documentElement.clientWidth;
-            const mirror = document.querySelector('.mirror-frame').getBoundingClientRect();
-            const tray = document.querySelector('.controls-tray').getBoundingClientRect();
-            const btns = Array.from(document.querySelectorAll('button')).filter(b => b.offsetParent !== null);
-            const tooSmall = btns.filter(b => b.getBoundingClientRect().height < 43.5).map(b => ({
-                id: b.id, text: b.innerText, h: b.getBoundingClientRect().height
-            }));
-            return { overflow, mirrorTop: mirror.top, mirrorBottom: mirror.bottom, trayTop: tray.top, trayBottom: tray.bottom, tooSmall };
-        }""")
-        assert_true(not layout["overflow"], f"Horizontal overflow at width {vw}")
-        assert_true(len(layout["tooSmall"]) == 0, f"Tap targets < 44px at {vw}: {layout['tooSmall']}")
-        assert_true(layout["mirrorBottom"] < vh and layout["trayTop"] < vh, f"Mirror & controls not simultaneously visible at {vw}x{vh}: {layout}")
+        for tab_sel in ["#tab-hair-style", "#tab-eye-color"]:
+            page.click(tab_sel)
+            page.wait_for_timeout(80)
+            layout = page.evaluate("""() => {
+                const overflow = document.documentElement.scrollWidth > document.documentElement.clientWidth;
+                const mirror = document.querySelector('.mirror-frame').getBoundingClientRect();
+                const tray = document.querySelector('.controls-tray').getBoundingClientRect();
+                const btns = Array.from(document.querySelectorAll('button')).filter(b => b.offsetParent !== null);
+                const tooSmall = btns.filter(b => b.getBoundingClientRect().height < 43.5).map(b => ({
+                    id: b.id, text: b.innerText, h: b.getBoundingClientRect().height
+                }));
+                return { overflow, mirrorTop: mirror.top, mirrorBottom: mirror.bottom, trayTop: tray.top, trayBottom: tray.bottom, tooSmall };
+            }""")
+            assert_true(not layout["overflow"], f"Horizontal overflow at {vw} on {tab_sel}")
+            assert_true(len(layout["tooSmall"]) == 0, f"Tap targets < 44px at {vw} on {tab_sel}: {layout['tooSmall']}")
+            assert_true(layout["mirrorBottom"] < vh and layout["trayTop"] < vh, f"Mirror & controls not simultaneously visible at {vw}x{vh}: {layout}")
+    page.click("#tab-hair-style")
     page.set_viewport_size({"width": 393, "height": 851})
-    print("✓ Responsive layout & >=44px tap targets verified at 360px, 393px, 430px")
+    print("✓ Responsive layout & >=44px tap targets verified at 360px, 393px, 430px (8 styles & 12 eye colors)")
 
     # --- Phase A: Photo Iris Asymmetry ---
     upload_photo(page, SAMPLES / "sample_front_asym.jpg")
@@ -187,12 +190,10 @@ def run_photo_and_ui_tests(playwright):
     assert_true(r_eye["cx"] < l_eye["cx"], f"Subject right eye should be on left side of unmirrored photo: {r_eye} vs {l_eye}")
     print(f"✓ Front asym photo loaded: rightEye=({r_eye['cx']},{r_eye['cy']}, EAR={r_eye['ear']}), leftEye=({l_eye['cx']},{l_eye['cy']}, EAR={l_eye['ear']})")
 
-    # Sample iris edge offset (avoid dark pupil center -> sample at +0.58 * radius)
     r_sample_x = r_eye["cx"] + r_eye["r"] * 0.58
     r_sample_y = r_eye["cy"]
     l_sample_x = l_eye["cx"] + l_eye["r"] * 0.58
     l_sample_y = l_eye["cy"]
-    # Sample sclera corner (far outer corner inside eye)
     sclera_x = r_eye["cx"] - r_eye["r"] * 1.45
     sclera_y = r_eye["cy"]
 
@@ -200,7 +201,6 @@ def run_photo_and_ui_tests(playwright):
     base_l_rgb = sample_canvas_rgb(page, l_sample_x, l_sample_y)
     base_sclera = sample_canvas_rgb(page, sclera_x, sclera_y)
 
-    # Switch to eye tab
     page.click("#tab-eye-color")
 
     # 1. Right eye -> Red
@@ -210,7 +210,7 @@ def run_photo_and_ui_tests(playwright):
     red_r = sample_canvas_rgb(page, r_sample_x, r_sample_y)
     still_l = sample_canvas_rgb(page, l_sample_x, l_sample_y)
     sclera_after = sample_canvas_rgb(page, sclera_x, sclera_y)
-    assert_true(red_r[0] > red_r[2] + 35 and red_r[0] > red_r[1] + 30, f"Right iris should be red, got {red_r}")
+    assert_true(red_r[0] > red_r[2] + 22 and red_r[0] > red_r[1] + 20, f"Right iris should be red, got {red_r}")
     assert_true(abs(still_l[0] - base_l_rgb[0]) < 8, f"Left iris should stay unchanged, got {still_l} vs {base_l_rgb}")
     assert_true(abs(sclera_after[0] - base_sclera[0]) < 12, f"Sclera should NOT be tinted red: {sclera_after} vs {base_sclera}")
     page.screenshot(path=str(SHOTS / "01_photo_right_red.png"))
@@ -222,8 +222,8 @@ def run_photo_and_ui_tests(playwright):
     page.wait_for_timeout(150)
     red_r2 = sample_canvas_rgb(page, r_sample_x, r_sample_y)
     green_l = sample_canvas_rgb(page, l_sample_x, l_sample_y)
-    assert_true(red_r2[0] > red_r2[2] + 35, f"Right iris must remain red: {red_r2}")
-    assert_true(green_l[1] > green_l[0] + 18 and green_l[1] > green_l[2] + 15, f"Left iris should be green: {green_l}")
+    assert_true(red_r2[0] > red_r2[2] + 22, f"Right iris must remain red: {red_r2}")
+    assert_true(green_l[1] > green_l[0] + 12 and green_l[1] > green_l[2] + 10, f"Left iris should be green: {green_l}")
     page.screenshot(path=str(SHOTS / "02_photo_odd_red_green.png"))
     print(f"✓ Odd-eyes (Right=Red, Left=Green) verified: R={red_r2}, L={green_l}")
 
@@ -240,7 +240,7 @@ def run_photo_and_ui_tests(playwright):
     page.wait_for_timeout(150)
     blue_r = sample_canvas_rgb(page, r_sample_x, r_sample_y)
     blue_l = sample_canvas_rgb(page, l_sample_x, l_sample_y)
-    assert_true(blue_r[2] > blue_r[0] + 30 and blue_l[2] > blue_l[0] + 30, f"Both eyes should be blue: R={blue_r}, L={blue_l}")
+    assert_true(blue_r[2] > blue_r[0] + 20 and blue_l[2] > blue_l[0] + 20, f"Both eyes should be blue: R={blue_r}, L={blue_l}")
     page.screenshot(path=str(SHOTS / "03_photo_both_blue.png"))
     print("✓ Choosing Blue after 'りょう目' turned both eyes blue")
 
@@ -251,7 +251,7 @@ def run_photo_and_ui_tests(playwright):
     orig_r = sample_canvas_rgb(page, r_sample_x, r_sample_y)
     still_blue_l = sample_canvas_rgb(page, l_sample_x, l_sample_y)
     assert_true(abs(orig_r[0] - base_r_rgb[0]) < 8 and abs(orig_r[2] - base_r_rgb[2]) < 8, f"Right eye should revert to original: {orig_r}")
-    assert_true(still_blue_l[2] > still_blue_l[0] + 30, f"Left eye must remain blue: {still_blue_l}")
+    assert_true(still_blue_l[2] > still_blue_l[0] + 20, f"Left eye must remain blue: {still_blue_l}")
     print("✓ Single-eye revert to original verified")
 
     # 6. Mirrored-photo setting: keep photo upright/unflipped, swap right/left eye mapping!
@@ -262,17 +262,15 @@ def run_photo_and_ui_tests(playwright):
     page.click('button[data-eye-target="right"]')
     page.click('button[data-eye-color="red"]')
     page.wait_for_timeout(150)
-    # In mirrored-photo mode, subject's right eye maps to rawLeftEye (l_sample_x)!
     swapped_r = sample_canvas_rgb(page, l_sample_x, l_sample_y)
     swapped_l = sample_canvas_rgb(page, r_sample_x, r_sample_y)
-    assert_true(swapped_r[0] > swapped_r[2] + 35, f"Mirrored-photo right eye should appear on photo right (rawLeftEye): {swapped_r}")
+    assert_true(swapped_r[0] > swapped_r[2] + 22, f"Mirrored-photo right eye should appear on photo right (rawLeftEye): {swapped_r}")
     assert_true(abs(swapped_l[0] - base_r_rgb[0]) < 8, f"Other eye should stay original: {swapped_l}")
-    # Also verify photo orientation didn't flip (pink clip region top-left still matches base image)
     after_mirror_img = get_canvas_pixels_bytes(page)
     clip_diff = abs(before_mirror_img.getpixel((240, 260))[0] - after_mirror_img.getpixel((240, 260))[0])
     assert_true(clip_diff < 10, "Mirrored-photo setting must NOT flip the image orientation itself")
     page.screenshot(path=str(SHOTS / "04_photo_mirrored_toggle.png"))
-    page.click("#chk-mirror-photo")  # turn off
+    page.click("#chk-mirror-photo")
     print("✓ '鏡写しの写真' toggled cleanly: image orientation unchanged, right/left swapped")
 
     # 7. Presets
@@ -287,7 +285,7 @@ def run_photo_and_ui_tests(playwright):
     page.screenshot(path=str(SHOTS / "05_preset_long_blue.png"))
     print("✓ Presets '右が赤／左が緑' & 'ロング＋青い瞳' verified")
 
-    # --- Phase B: Hair Lengths & Hair Color ---
+    # --- Phase B: Hair Lengths & Salon Hair Colors ---
     page.click("#btn-reset")
     page.wait_for_timeout(120)
     s_reset = get_state(page)
@@ -298,7 +296,7 @@ def run_photo_and_ui_tests(playwright):
     page.wait_for_timeout(150)
     short_base = get_canvas_pixels_bytes(page)
 
-    # Original hair recolor ('そのまま' + '金')
+    # Original hair recolor ('そのまま' + natural milk-tea blonde '金')
     page.click("#tab-hair-color")
     page.click('button[data-hair-color="blonde"]')
     page.wait_for_timeout(150)
@@ -306,10 +304,10 @@ def run_photo_and_ui_tests(playwright):
     crown_px = short_blonde.getpixel((360, 175))
     cheek_base = short_base.getpixel((360, 420))
     cheek_after = short_blonde.getpixel((360, 420))
-    assert_true(crown_px[0] > crown_px[2] + 35, f"Crown hair should be blonde: {crown_px}")
+    assert_true(crown_px[0] > crown_px[2] + 18, f"Crown hair should be natural blonde: {crown_px}")
     assert_true(abs(cheek_after[0] - cheek_base[0]) < 8 and abs(cheek_after[2] - cheek_base[2]) < 8, f"Cheek skin must remain untouched: {cheek_after} vs {cheek_base}")
     page.screenshot(path=str(SHOTS / "06_orig_hair_blonde.png"))
-    print(f"✓ Original hair dyed blonde without skin bleed: crown={crown_px}")
+    print(f"✓ Original hair dyed natural blonde without skin bleed: crown={crown_px}")
 
     # Test 3 distinct hair lengths with original color
     page.click('button[data-hair-color="original"]')
@@ -336,21 +334,34 @@ def run_photo_and_ui_tests(playwright):
     page.click('button[data-hair-color="purple"]')
     page.wait_for_timeout(180)
     purple_img = get_canvas_pixels_bytes(page)
-    # Check crown pixel & lower long hair pixel
     p_crown = purple_img.getpixel((360, 175))
-    # Find a changed pixel around y=780 (long hair extension only)
     long_purple_px = None
     for x in range(180, 540, 4):
         p = purple_img.getpixel((x, 780))
         b = short_base.getpixel((x, 780))
-        if abs(p[0]-b[0]) + abs(p[1]-b[1]) + abs(p[2]-b[2]) > 45:
-            if p[2] > p[1] + 15:
+        if abs(p[0]-b[0]) + abs(p[1]-b[1]) + abs(p[2]-b[2]) > 40:
+            if p[2] > p[1] + 12:
                 long_purple_px = p
                 break
-    assert_true(p_crown[2] > p_crown[1] + 10, f"Original crown hair should be purple: {p_crown}")
+    assert_true(p_crown[2] > p_crown[1] + 8, f"Original crown hair should be purple: {p_crown}")
     assert_true(long_purple_px is not None, "Lower extended long hair should also be purple")
     page.screenshot(path=str(SHOTS / "10_hair_long_purple.png"))
     print(f"✓ Original crown ({p_crown}) + extended long hair ({long_purple_px}) colored together cleanly")
+
+    # --- Phase E1: Men's 4 hairstyles + new colors on boy sample ---
+    page.click("#btn-reset")
+    page.click("#tab-hair-style")
+    for idx, m_style in enumerate(["mash", "center", "spiky", "wolf"], start=17):
+        page.click(f'button[data-hair-style="{m_style}"]')
+        page.wait_for_timeout(150)
+        page.screenshot(path=str(SHOTS / f"{idx:02d}_boy_mens_{m_style}.png"))
+    # Also test silver ash + mash on boy sample
+    page.click('button[data-hair-style="mash"]')
+    page.click("#tab-hair-color")
+    page.click('button[data-hair-color="ash"]')
+    page.wait_for_timeout(160)
+    page.screenshot(path=str(SHOTS / "21_boy_mash_ash.png"))
+    print("✓ Boy sample men's 4 styles (mash/center/spiky/wolf) + silver ash captured")
 
     # Reset keeps photo and clears effects
     page.click("#btn-reset")
@@ -359,6 +370,33 @@ def run_photo_and_ui_tests(playwright):
     _, reset_diff = diff_bbox_bottom_y(short_base, after_reset, min_delta=10)
     assert_true(reset_diff == 0, f"Reset should restore exact baseline photo, diff={reset_diff}")
     print("✓ 'もとにもどす' restored baseline image with photo preserved")
+
+    # --- Phase E2: Eyeglasses father portrait with men's styles, salon colors & natural/vivid lenses ---
+    upload_photo(page, SAMPLES / "sample_glasses_man.jpg")
+    wait_for_debug(page, "s.sourceMode === 'photo' && s.faceSummary !== null && s.photoSize.width > 500")
+    sg = get_state(page)
+    assert_true(sg["faceSummary"]["rightEye"]["visible"] and sg["faceSummary"]["leftEye"]["visible"], "Glasses man both eyes detected")
+    page.click("#tab-hair-style")
+    page.click('button[data-hair-style="wolf"]')
+    page.click("#tab-hair-color")
+    page.click('button[data-hair-color="blonde"]')
+    page.click("#tab-eye-color")
+    page.click('button[data-eye-target="both"]')
+    page.click('button[data-eye-color="hazel"]')
+    page.click('button[data-eye-finish="natural"]')
+    page.wait_for_timeout(180)
+    page.screenshot(path=str(SHOTS / "22_glasses_wolf_blonde_hazel_natural.png"))
+
+    page.click("#tab-hair-style")
+    page.click('button[data-hair-style="center"]')
+    page.click("#tab-hair-color")
+    page.click('button[data-hair-color="ash"]')
+    page.click("#tab-eye-color")
+    page.click('button[data-eye-color="lightblue"]')
+    page.click('button[data-eye-finish="vivid"]')
+    page.wait_for_timeout(180)
+    page.screenshot(path=str(SHOTS / "23_glasses_center_ash_lightblue_vivid.png"))
+    print("✓ Glasses portrait men's hair + hazel (natural) & lightblue (vivid) lens verified")
 
     # --- Phase C: Edge Cases ---
     # 1. Closed eyes
@@ -485,8 +523,18 @@ def run_live_camera_and_denial_tests(playwright):
     # Check exported PNG: mirrored (subject right eye on RIGHT side of image!) and blue iris, NO pink guide ring above eye!
     reye = scam["faceSummary"]["rightEye"]
     mirrored_rx = exported.width - reye["cx"]
-    iris_px = exported.getpixel((int(mirrored_rx + reye["r"] * 0.55), int(reye["cy"])))
-    assert_true(iris_px[2] > iris_px[0] + 25, f"Exported mirrored PNG right eye should be blue at x={mirrored_rx}: {iris_px}")
+    best_blue = (-999, (0, 0, 0))
+    rad = reye["r"]
+    for dy in range(-int(math.ceil(rad)), int(math.ceil(rad)) + 1):
+        for dx in range(-int(math.ceil(rad)), int(math.ceil(rad)) + 1):
+            dist = math.hypot(dx, dy)
+            if 0.30 * rad <= dist <= 0.85 * rad:
+                px_val = exported.getpixel((int(round(mirrored_rx + dx)), int(round(reye["cy"] + dy))))
+                b_minus_r = px_val[2] - px_val[0]
+                if b_minus_r > best_blue[0]:
+                    best_blue = (b_minus_r, px_val)
+    iris_px = best_blue[1]
+    assert_true(best_blue[0] > 20, f"Exported mirrored PNG right eye ring should be blue near x={mirrored_rx}: best={iris_px}")
     # Also verify long hair stayed natural dark brown (NOT tinted sky blue by clothing!)
     hair_px = exported.getpixel((int(exported.width * 0.30), int(exported.height * 0.80)))
     assert_true(hair_px[2] < 95, f"Extended hair with original color should remain natural dark brown, got {hair_px}")

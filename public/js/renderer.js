@@ -1,9 +1,9 @@
 /**
  * Shared composite renderer for live camera preview, photo preview, and PNG export.
- * Performs all pixel-level hair and iris effects in unmirrored source space, then applies
- * horizontal mirroring ONCE at the final output draw when mirrorHorizontal=true.
+ * Passes real-time scene lighting & live smoothing flags consistently across hair and iris engines,
+ * while performing final horizontal mirror flip ONCE at final output blit.
  */
-import { renderIrisEffects, resolveSubjectEyes } from './iris-engine.js';
+import { renderIrisEffects, resetIrisSmoothing, resolveSubjectEyes } from './iris-engine.js?v=2';
 
 export class CompositeRenderer {
   constructor(hairEngine) {
@@ -16,6 +16,8 @@ export class CompositeRenderer {
   invalidateCache() {
     this._cachedNaturalCurve = null;
     this._naturalCurveTs = 0;
+    this.hairEngine.resetLiveSmoothing();
+    resetIrisSmoothing();
   }
 
   renderComposite(targetCanvas, source, width, height, detection, state, options = {}) {
@@ -52,11 +54,17 @@ export class CompositeRenderer {
       const wantsStyle = state.hairStyle !== 'none';
       const wantsDye = state.hairColor !== 'original';
 
+      let srcData = null;
+      let lighting = null;
+      if (wantsStyle || wantsDye) {
+        srcData = wctx.getImageData(0, 0, width, height);
+        lighting = this.hairEngine.estimateSceneLighting(srcData, width, height, face, isLive);
+      }
+
       let naturalCurve = null;
       if (wantsStyle && !wantsDye && hairMask) {
         const now = performance.now();
         if (!isLive || !this._cachedNaturalCurve || now - this._naturalCurveTs > 700) {
-          const srcData = wctx.getImageData(0, 0, width, height);
           this._cachedNaturalCurve = this.hairEngine.sampleNaturalHairCurve(
             srcData,
             width,
@@ -70,7 +78,7 @@ export class CompositeRenderer {
       }
 
       if (wantsDye && hairMask) {
-        this.hairEngine.recolorOriginalHair(wctx, width, height, hairMask, face, state.hairColor);
+        this.hairEngine.recolorOriginalHair(wctx, width, height, hairMask, face, state.hairColor, lighting);
       }
 
       if (wantsStyle) {
@@ -81,14 +89,21 @@ export class CompositeRenderer {
           face,
           state.hairStyle,
           state.hairColor,
-          naturalCurve
+          naturalCurve,
+          lighting,
+          isLive
         );
       }
 
-      renderIrisEffects(wctx, width, height, face, state.eyes, isMirroredPhoto);
+      renderIrisEffects(wctx, width, height, face, state.eyes, isMirroredPhoto, {
+        eyeFinish: state.eyeFinish || 'natural',
+        isLive,
+      });
+    } else if (isLive) {
+      this.hairEngine.resetLiveSmoothing();
+      resetIrisSmoothing();
     }
 
-    // Final output blit (apply mirror flip ONCE here for live mirror camera)
     const octx = targetCanvas.getContext('2d');
     octx.clearRect(0, 0, width, height);
     octx.save();
@@ -99,7 +114,6 @@ export class CompositeRenderer {
     octx.drawImage(work, 0, 0, width, height);
     octx.restore();
 
-    // Preview-only eye selection highlight (never drawn in PNG export)
     if (includeGuides && guideAlpha > 0.02 && (guideTarget === 'right' || guideTarget === 'left') && face && !face.faceOutOfFrame) {
       const { rightEye, leftEye } = resolveSubjectEyes(face, isMirroredPhoto);
       const targetEye = guideTarget === 'right' ? rightEye : leftEye;
